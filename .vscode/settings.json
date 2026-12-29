@@ -8,7 +8,7 @@
   // ==========================================================================
 
   // ── Aparência e Ergonomia de Interface ────────────────────────────────────
-  "workbench.colorTheme": "Visual Studio Dark - C++",
+  "workbench.colorTheme": "Light Modern",
   "workbench.iconTheme": "material-icon-theme",
   "editor.minimap.enabled": false,
   "breadcrumbs.enabled": true,

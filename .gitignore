@@ -8,12 +8,18 @@ tests/bun.lock
 # Arquivos de Configuração de Ambiente
 .env    
 .environment
+.environments
+
+
 
 # Arquivo temporário gerado por backend/update-secrets.js
 backend/GAS/.temp-secrets.js
 
 # Configuração do Clasp (contém o Script ID do projeto GAS)
 backend/GAS/.clasp.json
+*clasp.json
+.clasprc.json
+*.clasprc.json
 
 # Logs e Caches de Teste
 .nyc_output/
@@ -24,9 +30,6 @@ yarn-error.log
 # Arquivos de Sistema
 .DS_Store
 Thumbs.db
-.kiro/
-.cline/
-.clinerules
 
 # Firebase CLI e Emulators
 .firebase/
