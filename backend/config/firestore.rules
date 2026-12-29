@@ -1,0 +1,34 @@
+// POLÍTICA DE COMENTÁRIOS (clean-code):
+// Comentários ficam SEMPRE na linha acima do código que descrevem.
+// Nunca misture comentário e código na mesma linha.
+//
+// ARQUITETURA DAS TRÊS ÁRVORES — Yggdrasil (Cloud Firestore / Cold Storage L2):
+// - Jianmu (RTDB): estado vivo de gameplay (regras em backend/config/database.rules.json).
+// - Eden (RTDB admin): ledger SHA-256 e metadados de jobs (bloqueado para clientes).
+// - Yggdrasil (Firestore): persistência fria em cold_rooms/** mantida pelo GAS.
+//
+// AUTENTICAÇÃO DO BACKEND GAS:
+// O job backend/GAS/backup-coldstorage.js chama a REST API v1 do Firestore usando
+// ScriptApp.getOAuthToken() (escopo https://www.googleapis.com/auth/datastore).
+// Tokens OAuth2 do Google Cloud são avaliados pelo IAM do projeto e contornam as
+// Security Rules voltadas a clientes web/mobile. Portanto, fechar 100% para clientes
+// encerra o Test Mode sem interromper os commits/listagens do GAS.
+//
+// PRÓXIMA FASE (v0.9 / v1.0):
+// Quando o cliente web passar a fazer reidratação on-demand (Read-Through) com
+// Firebase Authentication, liberar leitura granular apenas nas coleções necessárias.
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Coleção L2 de Cold Storage (Yggdrasil) gerenciada exclusivamente pelo backend GAS.
+    match /cold_rooms/{document=**} {
+      allow read, write: if false;
+    }
+
+    // Bloqueio padrão fail-closed em toda a base para clientes web/mobile e chamadas anônimas.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

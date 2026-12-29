@@ -1,0 +1,119 @@
+name: CD - Deploy Firebase Rules (Firestore & RTDB)
+
+on:
+  workflow_run:
+    workflows: ["CI - Testes Automatizados"]
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Alvo do deploy Firebase"
+        required: true
+        default: "firestore:rules"
+        type: choice
+        options:
+          - "firestore:rules"
+          - "database"
+          - "firestore:rules,database"
+          - "firestore,database"
+
+jobs:
+  deploy_rules:
+    name: Deploy Firebase Security Rules
+    runs-on: ubuntu-latest
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event_name == 'workflow_dispatch' }}
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+
+      - name: Detectar alterações de regras Firebase
+        id: detect
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TARGET="${{ inputs.target }}"
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "targets=$TARGET" >> "$GITHUB_OUTPUT"
+            echo "Disparo manual: alvo selecionado = $TARGET"
+            exit 0
+          fi
+
+          if ! git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "HEAD~1 indisponível; use workflow_dispatch para deploy manual."
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only HEAD~1 HEAD)
+          TARGETS=""
+
+          if echo "$CHANGED" | grep -Eq '^(backend/config/firestore\.rules|firebase\.json|\.firebaserc)$'; then
+            TARGETS="firestore:rules"
+          fi
+
+          if echo "$CHANGED" | grep -Eq '^backend/config/firestore\.indexes\.json$'; then
+            TARGETS="${TARGETS:+$TARGETS,}firestore:indexes"
+          fi
+
+          if echo "$CHANGED" | grep -Eq '^backend/config/database\.rules\.json$'; then
+            TARGETS="${TARGETS:+$TARGETS,}database"
+          fi
+
+          if [ -n "$TARGETS" ]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "targets=$TARGETS" >> "$GITHUB_OUTPUT"
+            echo "Alterações detectadas; deploy agendado para: $TARGETS"
+          else
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Nenhuma alteração em regras Firebase. Deploy ignorado."
+          fi
+
+      - name: Setup Node.js
+        if: steps.detect.outputs.should_deploy == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Validar credenciais Firebase nos Secrets
+        if: steps.detect.outputs.should_deploy == 'true'
+        id: auth_mode
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          LEGACY_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          if [ -n "$SA_JSON" ]; then
+            SA_PATH="$RUNNER_TEMP/firebase-service-account.json"
+            printf '%s' "$SA_JSON" > "$SA_PATH"
+            chmod 600 "$SA_PATH"
+            echo "mode=service_account" >> "$GITHUB_OUTPUT"
+            echo "GOOGLE_APPLICATION_CREDENTIALS=$SA_PATH" >> "$GITHUB_ENV"
+            echo "Autenticação configurada via FIREBASE_SERVICE_ACCOUNT (GOOGLE_APPLICATION_CREDENTIALS)."
+          elif [ -n "$LEGACY_TOKEN" ]; then
+            echo "mode=legacy_token" >> "$GITHUB_OUTPUT"
+            echo "::warning::Usando FIREBASE_TOKEN legado. Recomenda-se migrar para FIREBASE_SERVICE_ACCOUNT."
+          else
+            echo "::error::Configure o secret FIREBASE_SERVICE_ACCOUNT (JSON de conta de serviço GCP) nas configurações do repositório."
+            exit 1
+          fi
+
+      - name: Deploy das Rules no Firebase
+        if: steps.detect.outputs.should_deploy == 'true'
+        env:
+          LEGACY_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          DEPLOY_TARGETS: ${{ steps.detect.outputs.targets }}
+        run: |
+          if [ "${{ steps.auth_mode.outputs.mode }}" = "service_account" ]; then
+            npx --yes firebase-tools deploy --only "$DEPLOY_TARGETS" --project sudoku-anerothico --non-interactive
+          else
+            npx --yes firebase-tools deploy --only "$DEPLOY_TARGETS" --project sudoku-anerothico --token "$LEGACY_TOKEN" --non-interactive
+          fi
+
+      - name: Limpar arquivo temporário da Service Account
+        if: always() && steps.auth_mode.outputs.mode == 'service_account'
+        run: rm -f "$RUNNER_TEMP/firebase-service-account.json"

@@ -1,0 +1,9 @@
+{
+  "database": {
+    "rules": "backend/config/database.rules.json"
+  },
+  "firestore": {
+    "rules": "backend/config/firestore.rules",
+    "indexes": "backend/config/firestore.indexes.json"
+  }
+}

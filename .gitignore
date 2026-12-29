@@ -28,3 +28,9 @@ Thumbs.db
 .cline/
 .clinerules
 
+# Firebase CLI e Emulators
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+database-debug.log*
+ui-debug.log*
